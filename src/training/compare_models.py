@@ -90,16 +90,16 @@ def evaluate(train, test, features, protocol, datasets, portscan=None, **metadat
     }
 
 
-def development():
+def development_data():
     train_path, test_path = DATA_DIR / "train.csv", DATA_DIR / "test.csv"
     train, test = pd.read_csv(train_path), pd.read_csv(test_path)
     features = train.columns.drop("Target").tolist()
     if features != test.columns.drop("Target").tolist():
         raise ValueError("Development feature order mismatch")
-    return evaluate(train, test, features, "Stratified random development split", [train_path, test_path])
+    return train, test, features, "Stratified random development split", [train_path, test_path]
 
 
-def heldout():
+def heldout_data():
     train = sample_training_data(HOLDOUT)
     chunks = []
     for chunk in pd.read_csv(DATA, chunksize=CHUNK_SIZE, low_memory=False):
@@ -120,17 +120,19 @@ def heldout():
     portscan = test["Label"].eq("PortScan").to_numpy()
     if not portscan.any() or train["Label"].eq("PortScan").any():
         raise ValueError("Expected PortScan labels exclusively in the held-out capture")
-    return evaluate(
-        train, test, features, "PortScan capture holdout", [DATA, AUDIT], portscan,
+    metadata = dict(
         holdout_capture=HOLDOUT, capture_separation_verified=True,
         training_captures=sorted(train["SourceFile"].unique()),
         training_labels=class_counts(train["Label"]), testing_labels=class_counts(test["Label"]),
         max_training_rows=MAX_TRAIN_ROWS, sampling_chunk_size=CHUNK_SIZE,
     )
+    return train, test, features, "PortScan capture holdout", [DATA, AUDIT], portscan, metadata
 
 
 def main():
     started = datetime.now(timezone.utc)
+    development = evaluate(*development_data())
+    holdout = heldout_data()
     report = {
         "schema_version": 1,
         "started_at": started.isoformat(),
@@ -141,7 +143,7 @@ def main():
         "imputer": {"strategy": "median", "keep_empty_features": True},
         "timing_scope": "Pipeline fit and predict wall time, including the respective imputer operation",
         "confusion_matrix_labels": ["BENIGN", "ATTACK"],
-        "evaluations": [development(), heldout()],
+        "evaluations": [development, evaluate(*holdout[:6], **holdout[6])],
         "completed_at": datetime.now(timezone.utc).isoformat(),
     }
     payload = json.dumps(report, indent=2, allow_nan=False) + "\n"

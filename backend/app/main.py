@@ -90,3 +90,9 @@ def get_prediction_counts(run_id: str):
 def get_model_comparison():
     from backend.app.model_comparison import read_comparison
     return read_comparison()
+
+
+@app.get("/api/model-comparison/controlled")
+def get_controlled_model_comparison():
+    from backend.app.model_comparison import read_controlled_comparison
+    return read_controlled_comparison()
