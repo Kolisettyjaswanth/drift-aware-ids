@@ -156,9 +156,14 @@ function Candidate({ original, controlled }: { original?: Evaluation; controlled
 
 export default function ModelComparison() {
   const original = useReport<Report>("/api/model-comparison");
+  const anomaly = useReport<AnomalyReport>("/api/model-comparison/one-class-svm");
   const controlled = useReport<ControlledReport>("/api/model-comparison/controlled");
   return <div className="workspace">
     <h1>Model Comparison</h1>
+    <h2>One-Class SVM experiment</h2>
+    {anomaly === undefined && <p role="status">Loading anomaly detection results…</p>}
+    {anomaly === null && <p role="status">Results unavailable</p>}
+    {anomaly && <AnomalyComparison report={anomaly} />}
     {controlled && <Candidate original={original?.evaluations.find(e => e.holdout_capture)} controlled={controlled} />}
     <h2>Controlled weighting</h2>
     {controlled === undefined && <p role="status">Loading controlled comparison…</p>}
@@ -172,4 +177,88 @@ export default function ModelComparison() {
     {original === null && <p role="status">Results unavailable</p>}
     {original?.evaluations.map(e => <EvaluationPanel key={e.protocol} evaluation={e} />)}
   </div>;
+}
+
+const anomalyModels = [...models, "One-Class SVM"] as const;
+type AnomalyMetrics = Metrics & { average_precision: number | null; roc_auc: number | null };
+type AnomalyReport = {
+  kernel: string;
+  gamma: string;
+  seed: number;
+  score_type: string;
+  selection_rule: string;
+  streaming_quality_gate: boolean;
+  evaluations: {
+    protocol: string;
+    holdout_capture: string | null;
+    testing_rows: number;
+    feature_count: number;
+    supervised_training_rows: number;
+    supervised_weighting: string;
+    svm_training_rows: number;
+    validation_capture: string;
+    selected: { nu: number; threshold: number; recall: number; false_positive_rate: number };
+    models: Record<typeof anomalyModels[number], AnomalyMetrics>;
+  }[];
+};
+
+function AnomalyComparison({ report }: { report: AnomalyReport }) {
+  return <>
+    <p>RandomForest and XGBoost learn from BENIGN and ATTACK records. One-Class SVM learns only from BENIGN records and flags anomalies for investigation.</p>
+    {report.evaluations.map(evaluation => {
+      const { selected } = evaluation;
+      return <section className="panel comparison-panel anomaly-panel" key={evaluation.protocol}>
+        <h3>{evaluation.protocol}</h3>
+        <p>{evaluation.testing_rows.toLocaleString()} shared test rows · {evaluation.feature_count} features · {evaluation.supervised_training_rows.toLocaleString()} supervised training rows · {evaluation.svm_training_rows.toLocaleString()} BENIGN-only SVM training rows</p>
+        <p>Supervised weighting: {evaluation.supervised_weighting}. SVM: {report.kernel} kernel, gamma {report.gamma}, ν {selected.nu}, seed {report.seed}. Median imputation and scaling were fitted on the BENIGN sample.</p>
+        <p>SVM threshold {selected.threshold.toPrecision(7)} selected on {evaluation.validation_capture} · Validation recall {percent(selected.recall)} · Validation FPR {percent(selected.false_positive_rate)}</p>
+        <p>{report.score_type}. {report.selection_rule}.</p>
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Metric</th>{anomalyModels.map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>
+            <tbody>
+              {[...metrics, ["Average precision", "average_precision"], ["ROC-AUC", "roc_auc"]]
+                .filter(([, key]) => key !== "portscan_recall" || evaluation.holdout_capture)
+                .map(([label, key]) => <tr key={key}><th scope="row">{label}</th>{anomalyModels.map(name => {
+                  const value = evaluation.models[name][key as Exclude<keyof AnomalyMetrics, "confusion_matrix">];
+                  return <td key={name}>{value === null ? "Unavailable" : key.endsWith("_seconds") ? value.toFixed(3) + " s" : percent(value)}</td>;
+                })}</tr>)}
+              {evaluation.holdout_capture && <tr><th scope="row">PortScan detected / missed</th>{anomalyModels.map(name => {
+                const [missed, detected] = evaluation.models[name].confusion_matrix[1];
+                return <td key={name}>{detected.toLocaleString()} / {missed.toLocaleString()}</td>;
+              })}</tr>}
+            </tbody>
+          </table>
+        </div>
+        {evaluation.holdout_capture && <div className="comparison-matrices">
+          {([["PortScan recall", "portscan_recall"], ["False-positive rate", "false_positive_rate"]] as const).map(([label, key]) => {
+            const maximum = Math.max(...anomalyModels.map(name => evaluation.models[name][key] ?? 0), Number.EPSILON);
+            return <figure className="comparison-chart" key={key}>
+              <figcaption>{label}</figcaption>
+              {anomalyModels.map(name => {
+                const value = evaluation.models[name][key];
+                return <div key={name}>
+                  <span>{name}</span><strong>{value === null ? "Unavailable" : percent(value)}</strong>
+                  <div className="chart-track" aria-hidden="true"><span style={{ width: `${100 * (value ?? 0) / maximum}%` }} /></div>
+                </div>;
+              })}
+            </figure>;
+          })}
+        </div>}
+        <div className="comparison-matrices">{anomalyModels.map(name => <div className="table-scroll" key={name}>
+          <table>
+            <caption>{name} confusion matrix</caption>
+            <thead><tr><th scope="col">Actual class</th><th scope="col">Predicted normal</th><th scope="col">Predicted positive</th></tr></thead>
+            <tbody>{evaluation.models[name].confusion_matrix.map((row, index) => <tr key={index}>
+              <th scope="row">{index === 0 ? "BENIGN" : "ATTACK"}</th>
+              {row.map((value, column) => <td key={column}>{value.toLocaleString()}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>)}</div>
+        {evaluation.holdout_capture && <p>{report.streaming_quality_gate
+          ? "The candidate met the offline quality gate on this previously examined capture."
+          : "The candidate failed the offline quality gate. Streaming continues to use the production RandomForest."} Results from a single previously examined capture have limited reach.</p>}
+      </section>;
+    })}
+  </>;
 }

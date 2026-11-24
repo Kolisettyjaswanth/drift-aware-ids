@@ -7,6 +7,7 @@ import re
 
 from fastapi import FastAPI, HTTPException, Query
 from backend.app.run_evidence import MAX_SUMMARY_BYTES
+from backend.app.model_comparison import AnomalyComparison
 
 app = FastAPI(title="Drift-Aware IDS Evidence API", version="0.1.0")
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
@@ -96,3 +97,9 @@ def get_model_comparison():
 def get_controlled_model_comparison():
     from backend.app.model_comparison import read_controlled_comparison
     return read_controlled_comparison()
+
+
+@app.get("/api/model-comparison/one-class-svm", response_model=AnomalyComparison)
+def get_anomaly_model_comparison():
+    from backend.app.model_comparison import read_anomaly_comparison
+    return read_anomaly_comparison()

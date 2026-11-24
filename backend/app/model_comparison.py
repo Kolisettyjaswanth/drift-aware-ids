@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from fastapi import HTTPException
-from pydantic import BaseModel, FiniteFloat
+from pydantic import BaseModel, Field, FiniteFloat
 
 
 class Metrics(BaseModel):
@@ -108,3 +108,58 @@ CONTROLLED_RESULT = RESULT.parent / "controlled" / "latest.json"
 
 def read_controlled_comparison() -> ControlledComparison:
     return read_report(CONTROLLED_RESULT, ControlledComparison)
+
+
+class AnomalyMetrics(Metrics):
+    average_precision: FiniteFloat | None
+    roc_auc: FiniteFloat | None
+
+
+class AnomalyModels(BaseModel):
+    RandomForest: AnomalyMetrics
+    XGBoost: AnomalyMetrics
+    one_class_svm: AnomalyMetrics = Field(alias="One-Class SVM")
+
+
+class AnomalySelection(BaseModel):
+    nu: FiniteFloat
+    threshold: FiniteFloat
+    recall: FiniteFloat
+    false_positive_rate: FiniteFloat
+
+
+class AnomalyEvaluation(BaseModel):
+    protocol: str
+    datasets: list[Dataset]
+    holdout_capture: str | None
+    testing_rows: int
+    feature_count: int
+    test_classes: dict[str, int]
+    models: AnomalyModels
+    supervised_training_rows: int
+    supervised_weighting: str
+    svm_training_rows: int
+    fit_capture_counts: dict[str, int]
+    validation_capture: str
+    validation_classes: dict[str, int]
+    selected: AnomalySelection
+    support_vectors: int
+
+
+class AnomalyComparison(BaseModel):
+    schema_version: int
+    evaluations: tuple[AnomalyEvaluation, AnomalyEvaluation]
+    seed: int
+    kernel: str
+    gamma: str
+    preprocessing: str
+    selection_rule: str
+    score_type: str
+    streaming_quality_gate: bool
+
+
+ANOMALY_RESULT = RESULT.parent / "one_class_svm" / "latest.json"
+
+
+def read_anomaly_comparison() -> AnomalyComparison:
+    return read_report(ANOMALY_RESULT, AnomalyComparison)
