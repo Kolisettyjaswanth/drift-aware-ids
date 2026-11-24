@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ModelComparison from "./ModelComparison";
 import { getJson, type Drift, type Predictions, type PredictionCounts, type Run, type RunDetail } from "./api";
 
 const SIZE = 20;
@@ -28,6 +29,7 @@ function predictionMessage(d: RunDetail) {
   return { label: "Results available", description: "The model's saved classifications can be explored below. These are not confirmed attacks.", tone: "positive" };
 }
 export default function App() {
+  const [comparison, setComparison] = useState(false);
   const [runs, setRuns] = useState<Run[]>([]);
   const [runId, setRunId] = useState("");
   const [search, setSearch] = useState("");
@@ -97,9 +99,15 @@ export default function App() {
   const sessionList = showAllRuns || search.trim() ? visible : visible.slice(0, 4);
   const sessionLabel = (r: Run) => `${nameOf(r.run_id)} · ${r.run_id}`;
   return <div className="shell">
-    <aside className="sidebar"><div className="brand"><span className="brand-icon">◈</span><div><strong>Sentinel</strong><small>Network insights</small></div></div><div className="nav-label">WORKSPACE</div><div className="nav-active">◫ &nbsp; Overview</div><div className="side-foot"><span className="live-dot"/> Research demonstration<br/><small>Previously recorded data</small></div></aside>
-    <div className="main-area"><div className="topbar"><span>Workspace <span className="slash">/</span> <strong>Overview</strong></span><span className="environment">● &nbsp; DEMO ENVIRONMENT</span></div>
+    <aside className="sidebar"><div className="brand"><span className="brand-icon">◈</span><div><strong>Sentinel</strong><small>Network insights</small></div></div><div className="nav-label">WORKSPACE</div><nav className="workspace-nav" aria-label="Workspace">
+      <button className="nav-active" aria-pressed={!comparison} onClick={() => setComparison(false)}>Overview</button>
+      <button className="nav-active" aria-pressed={comparison} onClick={() => setComparison(true)}>Model Comparison</button>
+    </nav><div className="side-foot"><span className="live-dot"/> Research demonstration<br/><small>Previously recorded data</small></div></aside>
+    <div className="main-area"><div className="topbar"><span>Workspace <span className="slash">/</span> <strong>{comparison ? "Model Comparison" : "Overview"}</strong></span>
+      <button className="refresh mobile-view" onClick={() => setComparison(!comparison)}>{comparison ? "Overview" : "Model Comparison"}</button>
+      <span className="environment">● &nbsp; DEMO ENVIRONMENT</span></div>
     <main className="page">
+      {comparison ? <ModelComparison /> : <>
       <header className="hero"><div><div className="eyebrow">YOUR SECURITY OVERVIEW</div><h1>Understand your network.</h1><p>Explore what the system observed in recorded network traffic, in plain language.</p></div><div className="hero-art" aria-hidden="true"><span>⌁</span></div></header>
       <div className="notice"><span className="notice-icon">ⓘ</span><div><strong>This is a research demonstration.</strong><p>These are saved test results, not live monitoring. A warning does not confirm a real-world cyberattack.</p></div></div>
       <section className="panel"><div className="panel-heading"><div><span className="eyebrow">EXPLORE RESULTS</span><h2>Choose an analysis</h2><p>Pick a saved session to see what happened. Technical names are optional.</p></div><button className="refresh" onClick={refresh}>↻ Refresh</button></div>
@@ -123,5 +131,6 @@ export default function App() {
         <details className="technical"><summary>Technical details for researchers</summary><div><p><strong>Run identifier:</strong> <code>{runId}</code></p><p><strong>Drift status:</strong> {drift.status}</p><p><strong>Snapshot identifier:</strong> <code>{drift.snapshot_id??"None"}</code></p><p><strong>Evaluation complete:</strong> {drift.evaluation_complete?"Yes":"No"}</p><p>KS refers to the Kolmogorov–Smirnov statistical test.</p></div></details>
       </div>}
       <footer><strong>Sentinel</strong> · Research evidence explorer <span>Historical replay only · Not a real-time security service · Model reliability on unseen attacks is limited</span></footer>
+      </>}
     </main></div></div>;
 }

@@ -92,7 +92,10 @@ function component() {
     return exports;
   }
   const api = load('api.ts', require);
-  const App = load('App.tsx', name => name === 'react' ? hooksReact : name === './api' ? api : require(name)).default;
+  const dependencies = { react: hooksReact, './api': api };
+  const resolve = name => dependencies[name] ?? require(name);
+  dependencies['./ModelComparison'] = load('ModelComparison.tsx', resolve);
+  const App = load('App.tsx', resolve).default;
   function render() {
     if (dirty) {
       dirty = false;
@@ -121,7 +124,7 @@ function component() {
   }
   return { data, calls, settle, click,
     html: () => renderToStaticMarkup(render()),
-    selected: () => walk(render()).filter(n => n.type === 'button' && n.props['aria-pressed']).map(n => renderToStaticMarkup(n)),
+    selected: () => walk(render()).filter(n => n.type === 'button' && n.props.className?.startsWith('session ') && n.props['aria-pressed']).map(n => renderToStaticMarkup(n)),
     release: () => deferred.splice(0).forEach(resolve => resolve()),
     close: () => hooks.forEach(h => h.cleanup?.()),
   };

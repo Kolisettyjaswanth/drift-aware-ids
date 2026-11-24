@@ -84,3 +84,9 @@ def get_drift(run_id: str):
 def get_prediction_counts(run_id: str):
     from backend.app.prediction_evidence import read_prediction_counts
     return read_prediction_counts(evidence_root(), run_id)
+
+
+@app.get("/api/model-comparison")
+def get_model_comparison():
+    from backend.app.model_comparison import read_comparison
+    return read_comparison()
